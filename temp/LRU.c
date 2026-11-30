@@ -154,6 +154,17 @@ void destroyCache(LRUCache *c) {
     free(c);
 }
 
+void clearBuf(){
+    int character;
+    while((character = getchar())!='\n' && character!=EOF);
+}
+void readInt(int *value){
+    int number;
+    while(scanf(" %d", &number)!=1){
+        clearBuf();
+    }
+    *value = number;
+}
 int main(void) {
     char cmd[32];
     LRUCache *cache = NULL;
@@ -163,7 +174,7 @@ int main(void) {
 
         if (strcmp(cmd, "createCache") == 0) {
             int cap;
-            scanf("%d", &cap);
+            readInt(&cap);
             destroyCache(cache);
             cache = createCache(cap);
         }
@@ -175,14 +186,17 @@ int main(void) {
         }
         else if (strcmp(cmd, "get") == 0) {
             int key;
-            scanf("%d", &key);
+            readInt(&key);
             if (cache) {
                 const char *res = get(cache, key);
                 printf("%s\n", res ? res : "NULL");
             }
         }
+        else    
+            clearBuf();
     }
 
     destroyCache(cache);
     return 0;
 }
+
