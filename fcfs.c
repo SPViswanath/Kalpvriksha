@@ -1,17 +1,3 @@
-/*
- * FCFS Based OS Process Scheduling Simulator
- * - PCB stored in a HashMap (separate chaining, key = PID)
- * - Ready / Waiting / Terminated queues (linked lists)
- * - 1 tick = 1 time unit (sleep(1) per tick; use -f flag to skip sleeping)
- *
- * Compile : gcc -Wall -o scheduler scheduler.c
- * Run     : ./scheduler        (or ./scheduler -f   for fast mode, no sleep)
- *
- * Input (one per line, finish with EOF / Ctrl+D (Ctrl+Z on Windows) or the word RUN):
- *   <process_name> <pid> <burst_time> <io_start_time> <io_duration>
- *   KILL <pid> <kill_time>
- */
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,17 +18,16 @@
 
 typedef enum { READY, RUNNING, WAITING, TERMINATED } State;
 
-/* ---------------- PCB ---------------- */
 typedef struct PCB {
     char  name[NAME_LEN];
     int   pid;
-    int   burst_time;      /* total CPU burst                          */
-    int   io_start;        /* CPU time after which I/O begins (0=none) */
-    int   io_duration;     /* length of the I/O                        */
-    int   executed;        /* CPU ticks executed so far                */
-    int   io_remaining;    /* I/O ticks remaining                      */
-    int   io_done_time;    /* I/O ticks actually spent                 */
-    bool  io_started;      /* I/O already triggered once               */
+    int   burst_time;
+    int   io_start;
+    int   io_duration;
+    int   executed;
+    int   io_remaining;
+    int   io_done_time;
+    bool  io_started;
     int   completion_time;
     int   turnaround_time;
     int   waiting_time;
@@ -50,7 +35,6 @@ typedef struct PCB {
     State state;
 } PCB;
 
-/* ---------------- HashMap ---------------- */
 typedef struct HNode {
     PCB *pcb;
     struct HNode *next;
@@ -90,7 +74,6 @@ static void hashFreeAll(void) {
     }
 }
 
-/* ---------------- Queue (linked list) ---------------- */
 typedef struct QNode {
     PCB *pcb;
     struct QNode *next;
@@ -146,12 +129,10 @@ static void printQueue(const Queue *q) {
         printf("%s%d", n == q->head ? "" : ",", n->pcb->pid);
 }
 
-/* ---------------- Kill events ---------------- */
 typedef struct { int pid, time; bool applied; } KillEvent;
 static KillEvent kills[MAX_KILLS];
 static int killCount = 0;
 
-/* ---------------- Globals ---------------- */
 static Queue readyQ, waitingQ, terminatedQ;
 static PCB  *running = NULL;
 static int   totalProcesses = 0;
@@ -159,13 +140,12 @@ static int   terminatedCount = 0;
 static int   clockTick = 0;
 static bool  fastMode = false;
 
-/* ---------------- Helpers ---------------- */
 static void terminateProcess(PCB *p, int time, bool killed) {
     p->state = TERMINATED;
     p->killed = killed;
     p->completion_time = time;
-    p->turnaround_time = time - 0;                       /* arrival = 0 */
-    p->waiting_time = p->turnaround_time - p->executed;  /* time not on CPU */
+    p->turnaround_time = time;
+    p->waiting_time = p->turnaround_time - p->executed;
     if (p->waiting_time < 0) p->waiting_time = 0;
     enqueue(&terminatedQ, p);
     terminatedCount++;
@@ -187,7 +167,6 @@ static bool equalsIgnoreCase(const char *a, const char *b) {
     return *a == *b;
 }
 
-/* strict integer parser: whole token must be a non-negative integer */
 static bool parseInt(const char *s, int *out) {
     if (!s || !*s) return false;
     char *end;
@@ -197,17 +176,16 @@ static bool parseInt(const char *s, int *out) {
     return true;
 }
 
-/* ---------------- Input ---------------- */
 static void readInput(void) {
     char line[LINE_LEN];
     int lineNo = 0;
 
     printf("Enter process details (<name> <pid> <burst> <io_start> <io_duration>)\n");
-    printf("and kill events (KILL <pid> <time>). End with RUN or EOF (Ctrl+D).\n\n");
+    printf("and kill events (KILL <pid> <time>). End with RUN or EOF (Ctrl+D / Ctrl+Z).\n\n");
 
     while (fgets(line, sizeof(line), stdin)) {
         lineNo++;
-        if (!strchr(line, '\n') && !feof(stdin)) {          /* overlong line */
+        if (!strchr(line, '\n') && !feof(stdin)) {
             int c;
             while ((c = getchar()) != '\n' && c != EOF) ;
             fprintf(stderr, "Line %d: too long, ignored.\n", lineNo);
@@ -224,7 +202,6 @@ static void readInput(void) {
         if (n == 1 && (equalsIgnoreCase(tok[0], "RUN") || equalsIgnoreCase(tok[0], "END")))
             break;
 
-        /* ---- KILL event ---- */
         if (equalsIgnoreCase(tok[0], "KILL")) {
             int pid, t;
             if (n != 3 || !parseInt(tok[1], &pid) || !parseInt(tok[2], &t)) {
@@ -239,7 +216,6 @@ static void readInput(void) {
             continue;
         }
 
-        /* ---- Process line ---- */
         int pid, burst, ioStart, ioDur;
         if (n != 5 || !parseInt(tok[1], &pid) || !parseInt(tok[2], &burst) ||
             !parseInt(tok[3], &ioStart) || !parseInt(tok[4], &ioDur)) {
@@ -258,7 +234,6 @@ static void readInput(void) {
             fprintf(stderr, "Line %d: duplicate PID %d, ignored.\n", lineNo, pid);
             continue;
         }
-        /* I/O only valid if it starts strictly inside the burst and has duration */
         if (ioStart == 0 || ioDur == 0) {
             ioStart = ioDur = 0;
         } else if (ioStart >= burst) {
@@ -276,12 +251,11 @@ static void readInput(void) {
         p->io_duration = ioDur;
         p->state = READY;
         hashInsert(p);
-        enqueue(&readyQ, p);       /* all arrive at time 0, FCFS = input order */
+        enqueue(&readyQ, p);
         totalProcesses++;
     }
 }
 
-/* ---------------- Scheduler ---------------- */
 static void applyKills(void) {
     for (int i = 0; i < killCount; i++) {
         if (kills[i].applied || kills[i].time != clockTick) continue;
@@ -305,7 +279,6 @@ static void applyKills(void) {
 }
 
 static void tickWaitingQueue(void) {
-    /* I/O of every waiting process progresses in parallel */
     int n = waitingQ.size;
     for (int i = 0; i < n; i++) {
         PCB *p = dequeue(&waitingQ);
@@ -325,17 +298,14 @@ static void runScheduler(void) {
     printf("\n================ EXECUTION TIMELINE ================\n");
 
     while (terminatedCount < totalProcesses) {
-        /* 1. kills at start of tick */
         applyKills();
         if (terminatedCount >= totalProcesses) break;
 
-        /* 2. dispatch (FCFS) */
         if (!running && readyQ.head) {
             running = dequeue(&readyQ);
             running->state = RUNNING;
         }
 
-        /* 3. log this tick */
         if (running)
             printf("[t=%d-%d] Running: %s (PID %d) cpu=%d/%d | Ready:[", clockTick, clockTick + 1,
                    running->name, running->pid, running->executed + 1, running->burst_time);
@@ -349,10 +319,8 @@ static void runScheduler(void) {
 
         if (!fastMode) SLEEP_ONE_SEC();
 
-        /* 4. end of tick: advance I/O of processes already waiting */
         tickWaitingQueue();
 
-        /* 5. execute one CPU tick of running process */
         if (running) {
             PCB *p = running;
             p->executed++;
@@ -361,7 +329,6 @@ static void runScheduler(void) {
                 printf("          %s (PID %d) finished at t=%d\n", p->name, p->pid, clockTick + 1);
                 running = NULL;
             } else if (p->io_start > 0 && !p->io_started && p->executed == p->io_start) {
-                /* I/O starts at the end of this tick */
                 p->io_started = true;
                 p->io_remaining = p->io_duration;
                 p->state = WAITING;
@@ -375,7 +342,6 @@ static void runScheduler(void) {
     }
 }
 
-/* ---------------- Output ---------------- */
 static void printResults(void) {
     printf("\n==================================== RESULTS ====================================\n");
     printf("%-6s %-14s %-12s %-9s %-11s %-13s %s\n",
